@@ -1,0 +1,104 @@
+---
+title: "Assignment 1"
+author: "Towa Machida"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+For this assignment, you will need to edit this document, including some of the code blocks that are below. You will also need to add your own code blocks. While you are encouraged to work with other students, you should never copy anyone else's code, nor should you use tools such as ChatGPT or other AI to complete this assignment.
+
+If you need help on this assignment, you should ask for it! But you should also try to do everything yourself first, so be ready to show me what you've tried.
+
+The first thing you will want to edit is the author information at the top. Please change that to your own name. Then, insert a code block below this paragraph to load the tidyverse library.
+```{r}
+library(tidyverse)
+```
+
+Next, the code blocks below contain errors and will not run. If possible, edit the code so that it will not only run, but it will do what the comments say it is supposed to do. For some of these blocks, it is not possible to do what the comments say they are supposed to do. In those cases, use the comment tag to remove the code that can't be edited to work and state underneath the code block why it is not possible to do what the coder wants to do.
+
+```{r}
+class_years<-c('Senior','Senior','Grad','Grad','Senior','Junior','Grad','Senior','Senior','Grad','Senior','Grad','Senior','Senior') #create a list of years in school for students enrolled in PSYC440/640
+
+#mean(class_years) #calculate the average year in school for that list
+#can't because the years are characters
+```
+
+```{r}
+child_ages<-c(3.6,3.4,4.2,4.4,3.2,3.4,3.7,3.5) #create a list of ages of children who are in a preschool gymnastics class
+median(child_ages) #calculate the median age of children in that class
+```
+
+```{r}
+course_enrollments<-c(42,51,48,46,39,9,22,45,38,18) #create a list of the number of students enrolled in various 400-level psychology courses at a university
+sum(course_enrollments) #determine the total number of students enrolled in those courses
+```
+
+For the next few questions, you will need to insert the code blocks yourself. You can put everything in one code block or you can put in separate code blocks. Be sure to comment each line of your code and to answer the question that is being asked as well.
+
+Load the Animal Crossing dataset, which is available on Blackboard.
+```{r}
+aCross<-read.csv('AnimalCrossingVillagers.csv') #load in AnimalCrossingVillagers data set as aCross
+```
+
+What is the value of the 4th column of the 275th row of this dataset?
+```{r}
+aCross[275,4] #gets the 275th row of the 4th column of aCross
+#female
+```
+
+What are the species and gender of the animal called Derwin?
+```{r}
+
+aCross%>%
+  filter(name=='Derwin')%>% #filter down aCross to just the rows corresponding with Derwin 
+  select(species,gender) #get the species and the gender column
+
+#male duck
+```
+
+How many female animals are there in this dataset?
+```{r}
+fem<-aCross%>% #make a new data frame fem
+  filter(gender=='female') #get all the rows from aCross where gender is female
+
+length(fem$name) #get the length of the name column, could use any column for this
+
+#187
+```
+
+
+Create a new column called 'sisterly' that indicates "TRUE" for all animals with the personality type 'uchi' (a Japanese word that means 'big sister') and "FALSE" for all other personality types. What is the name of the sisterly ostrich?
+```{r}
+aCross%>%
+  mutate(sisterly=personality=='uchi')%>%
+  filter(sisterly==TRUE)%>%
+  filter(species=='ostrich')%>%
+  summarise(name)
+
+#Phoebe
+```
+
+
+
+Challenge question: (Required for grad students; optional for undergrads)
+Filter the dataset to create a new dataframe that only includes dogs and cats. Then, use that dataframe to create a bar graph (using geom_bar) that shows how many of each species has a particular personality. Using that graph, answer the following questions:
+
+```{r}
+catdog<-aCross%>%
+  filter(species=='dog' | species=='cat')
+
+catdog%>%
+  ggplot(aes(x=personality, fill=species))+geom_bar(position='dodge')+labs(x='Personality', y='Count') #was there another method I could've used to make this? Because I had to do some digging before figuring out fill and position
+```
+
+Which species has more available characters than the other? (Each character has only one personality designation.)
+
+#cat
+
+Are some personalities more common for cats than for dogs? Which ones? Are any more common for dogs than for cats? Which ones?
+
+#Cranky, Jock, Peppy, Snooty
