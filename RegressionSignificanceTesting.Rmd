@@ -1,0 +1,151 @@
+---
+title: "Synthesis Assignment 5"
+author: "Towa Machida"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Synthesis Assignment 5
+
+For this assignment, you will want to attach the tidyverse library (and broom, if you like using the tidy function). You'll also want to load in the data set called sports, which we have used in class.
+```{r}
+library(tidyverse)
+library(broom)
+sports <- read.csv('sports.csv')
+```
+
+The sports data set contains information on colleges' expenditures and revenue from track and field. As you use it, don't forget to check for issues like missing observations.
+
+Remember to comment every line of your code. You should write your own code; do not copy anyone else's and do not use ChatGPT. Place the answers to the questions outside of the code blocks.
+
+1. First, we want to look at how the kind of school (Public 4-year vs. Private nonprofit 4-year; filter the dataset to include only these values) might work with total enrollment (ef_total_count) to affect total expenditures on track and field (total_exp_menwomen). You will want to standardize the continuous predictor and sum-code the categorial one. Build an interaction model of this relationship and explain what the coefficients of the model tell you and BE SPECIFIC. Remember that standardizing variables changes the units of the predictors.
+```{r}
+sports <- sports %>% #start a pipeline that assigns to sports
+  filter(sector_name %in% c('Public, 4-year or above', 'Private nonprofit, 4-year or above')) %>%  #filter sector_name
+  mutate(ef_total_count = scale(ef_total_count), #standardize ef_total_count
+         sector_name = factor(sector_name)) #turn sector_name into a factor
+
+contrasts(sports$sector_name) <- contr.sum(2) #sum code sector_name
+contrasts(sports$sector_name) #check the levels
+```
+
+```{r}
+sport_mdl <- lm(total_exp_menwomen~sector_name*ef_total_count, data=sports) #make mdl
+summary(sport_mdl) #look at mdl
+```
+
+The intercept tells me that for an "average" school between private nonprofit 4-year or above and public 4-year or above schools with average enrollment, their total track and field expenditure is expected to be around 977091.
+The sector_name1 slope tells me that a private nonprofit 4-year or above school with average enrollment has 187504 more track and field expenditure than an "average" school.
+The ef_total_count slope tells me that for an average school between private nonprofit 4-year or above and public 4-year or above schools, their total expenditure goes up by 876199 for every standard deviation increase in total enrollment.
+The interaction slope tells me that the rate at which total expenditure increases due to total enrollment goes up by 73562 between average schools and private nonprofit, 4-year or above schools.
+
+
+2. Create a figure that displays this relationship, remembering that showing each data point is useful for continuous predictors.
+```{r}
+ggplot(sports, aes(y=total_exp_menwomen, x=ef_total_count))+geom_jitter()+ #make a jitter plot
+  facet_wrap('sector_name') #look at school type in separate panes
+```
+There might just be more public schools in general
+
+3. Check the assumptions of the model you just created, including normality of residuals and collinearity of predictors. Explain how those assumptions are and are not met and what that means for your model.
+```{r}
+qqnorm(residuals(sport_mdl)) #make a qqplot of the model
+qqline(residuals(sport_mdl)) #add the normal line
+```
+The plots do stray from normality somewhat, meaning there may be some skew.
+```{r}
+library(car)
+vif(sport_mdl, type = 'predictor') #check for collinearity
+```
+The vif is 1 which means the variables are not collinear
+
+4. Now, use model comparison to test for the statistical significance of the effect of each predictor as well as the interaction. What can you conclude?
+```{r}
+#make models
+add_mdl <-lm(total_exp_menwomen~sector_name+ef_total_count, data=sports) #additive model
+school_mdl <-lm(total_exp_menwomen~sector_name, data=sports) #single predictor mdl with sector_name
+enroll_mdl <- lm(total_exp_menwomen~ef_total_count, data=sports) #single predictor mdl with ef_total_count
+```
+
+```{r}
+#check whether the interaction does anything compared to an additive model
+anova(add_mdl, sport_mdl)
+```
+The F is 12 with a p of 0.000538, which tells me that there is a statistically significant effect of the interaction
+
+
+```{r}
+#see if considering enrollment has an effect compared to just school type
+anova(school_mdl, add_mdl)
+```
+This is VERY significant. 3066.6 is a really high F value. The variation in the sample mean due to enrollment is huge
+
+```{r}
+#see if considering school type has an effect compared to just enrollment
+anova(enroll_mdl, add_mdl)
+```
+This is also significant, meaning the type of school has a significant effect on expenditure compared to when you just consider enrollment
+
+Challenge question (required for graduate students; encouraged for undergraduates):
+
+Create a new dataframe that includes schools in the following states: Mississippi (MS), Alabama (AL), Georgia (GA), Florida (FL), South Carolina (SC), Tennessee (TN), Massachusetts (MA), New Hampshire (NH), Vermont (VT), Maine (ME), Rhode Island (RI) and Connecticut (CT). Then, add a column called Region that indicates "Southeast" for observations from Mississippi through Tennesee in the above list, and that indicates "New England" for the other states.
+```{r}
+#make lists of the states
+SE <- c('MS', 'AL', 'GA', 'FL', 'SC', 'TN')
+NE <- c('MA', 'NH', 'VT', 'ME', 'NI', "No-man's Land")
+
+sports2 <- sports %>% mutate(state_cd = case_match(state_cd, 'CT'~"No-man's Land", .default = state_cd)) %>% #very important code for analysis
+  filter(state_cd %in% c('MS', 'AL', 'GA', 'FL', 'SC', 'TN', 'MA', 'NH', 'VT', 'ME', 'NI', "No-man's Land")) %>% #filter data
+  mutate(Region = case_match(state_cd, SE~'Southeast', NE~'New England')) #make a region column
+```
+
+Now, use this dataframe to create a model of track and field revenue (total_rev_menwomen) as predicted by Region and by school type (Private non-profit 4-year and Public 4-year), including the interaction. Adjust coding strategies as appropriate, explaining why you made those decisions. Interpret the coefficients of this model, being specific about the units they reflect.
+```{r}
+#sum code Region since school type is already sum coded
+#it'll be easier to interpret when both intercepts are the "average"
+sports2$Region <- as.factor(sports2$Region)
+contrasts(sports2$Region) <- contr.sum(2)
+contrasts(sports2$Region)
+
+last_mdl <- lm(total_rev_menwomen~Region*sector_name, data=sports2) #make mdl
+tidy(last_mdl) #look @ mdl
+```
+
+The intercept tells me that an average school (between private and public 4yr+) at a neutral New England/Southeast region will generate a revenue of 822081.24 from track and field.
+The Region 1 slope tells me that an average school (between private and public 4yr+) in New England will generate less revenue than a Southeast school, with -199.99 being how much less revenue they generate compared to the mean of means.
+The sector_name 1 slope tells me that a Private nonprofit, 4-year or above school located in an average region not unlike New England or the Southeast will have 67593.19 less revenue than an average school type.
+The interaction 
+
+Create a visualization of these data and clearly label the axes, including units where appropriate. Explain what you see in that figure.
+```{r}
+ggplot(sports2, aes(y=total_rev_menwomen, x=sector_name, fill = Region))+geom_boxplot()+facet_wrap('Region')+
+  labs(x = 'School Type By Region', y = 'Track and Field Revenue ($)')
+```
+I don't see an effect or an interaction. The error bars all seem to fit within each other. Neither school type of region seems to affect the revenue track and field pulls in.
+
+
+Finally, use model comparison to test for the statistical significant of the main effects and interaction in this model. What conclusions can you draw?
+```{r}
+#make an additive model and two single predictor models
+add_mdl2<-lm(total_rev_menwomen~Region+sector_name, data=sports2)
+reg_mdl<-lm(total_rev_menwomen~Region, data=sports2)
+type_mdl<-lm(total_rev_menwomen~sector_name, data=sports2)
+```
+
+```{r}
+anova(add_mdl2, last_mdl)
+```
+F is 0.5433 which is pretty small and p is 0.46 which is high, so there doesn't seem to be an effect of the interaction.
+
+```{r}
+anova(reg_mdl, add_mdl2)
+```
+Some of the variance could be explained using school type as the F is 6.68 with decent significance.
+
+```{r}
+anova(type_mdl, add_mdl2)
+```
+F is kinda weak sauce and p is high too. Region doesn't seem to have much of an effect on the mean.
