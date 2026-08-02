@@ -1,0 +1,164 @@
+---
+title: "Synthesis Assignment 4"
+author: "Towa Machida"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Synthesis Assignment 4
+
+For this assignment, you will want to attach the tidyverse, effsize, and car libraries (and broom, if you like using the tidy function). You'll also want to load in the data set called energy, which you used for Synthesis Assignment 3.
+```{r}
+#load in libraries
+library(tidyverse)
+library(effsize)
+library(car)
+```
+
+The energy data set contains information on energy sources and use in different countries during different years. Don't forget to check for issues like missing observations as you work through this assessment.
+```{r}
+#read in the energy data set
+energy<-read.csv('energy.csv')
+```
+
+Remember to comment every line of your code. You should write your own code; do not copy anyone else's and do not use ChatGPT. Place the answers to the questions outside of the code blocks.
+
+1. We would like to look at how both a country's population and its gdp (gross domestic production, which is a measure of economic health) affect a country's fossil fuel consumption. Standardize the predictors. Create a model of this relationship that includes the interaction of population and gdp. Explain what the coefficients of the model tell you and BE SPECIFIC. Remember that standardizing variables changes the units of the predictors.
+```{r}
+energy2<-energy%>%filter(gdp != 'NA', fossil_fuel_consumption != 'NA', population != 'NA')%>% #filter out the NAs
+  mutate(pop = scale(population, scale = TRUE))%>% #standardize pop
+  mutate(gdp = scale(gdp, scale = TRUE)) #standardize gdp
+```
+```{r}
+mdl<-lm(fossil_fuel_consumption~pop*gdp, data = energy2) #linear model with interaction
+summary(mdl)
+```
+
+The intercept tells me that a country with an average population and gdp will consume 1058.415 units of fossil fuel.
+
+The slope for the population tells me that for a country with average gdp, their fossil fuel consumption declines by 63.620 for every standard deviation increase in population.
+
+The slope for the gdp tells me that for a country with average popu;ation, their fossil fuel consumption increases by 2713.133 for every standard deviation increase in gdp.
+
+The interaction tells me that a country's fossil fuel consumption increases by 71.344 for every standard deviation increase in both population and gdp.
+
+2. Check the assumptions of the model you just created, including normality of residuals and collinearity of predictors. Explain how those assumptions are and are not met and what that means for your model.
+```{r}
+vif(mdl, type='predictor') #check collinearity
+```
+The assumption of non-collinearity is met as the vif is 1, which means population and gdp are not correlated with each other.
+
+```{r}
+#check the normality of residuals
+qqnorm(residuals(mdl))
+qqline(residuals(mdl))
+```
+The qqplot strays from normality which tells me that the model as it is now should not be described using a normal regression. The variables may have skew.
+
+
+3. Create a new data frame that includes only observations from the United States and Canada. Use this data frame to create a graph and a model of fossil fuel consumption in these two countries with country and gdp as predictor variables, including the interaction of these predictors. Sum code country and standardize gdp. What do the coefficients of this model tell you? (BE SPECIFIC!) Explain what, if any, additional information is provided by the graph.
+```{r}
+USCAN<-energy2%>%filter(country %in% c('United States', 'Canada'))%>% #filter countries by US or Canada
+  mutate(country = factor(country)) #turn country into a factor
+
+contrasts(USCAN$country) <- contr.sum(2) #sum code country
+contrasts(USCAN$country) #check the levels
+```
+```{r}
+mdl2<-lm(fossil_fuel_consumption~country*gdp, data = USCAN) #interaction model with country and gdp as predictors
+summary(mdl2)
+```
+
+The intercept tells me that for a "country" an average level gdp, their fossil fuel consumption is 8609.2 units (mean of the fossil fuel consumptions of the US and Canada when both countries have an average gdp)
+
+The country 1 slope tells me that when Canada has an average gdp, their fossil fuel consumption is lower than the intercept by 6861.
+
+The gdp slope tells me that for some average amalgamation of US and Canada, their fossil fuel consumption increases by  1324 for every sd increase in gdp.
+
+The interaction tells me that the increase in fossil fuel consumption, as gdp increases, increases by 508.1 from the intercept to Canada.
+
+The US slope went to get some oil from a third world country instead of bothering with statistics.
+
+```{r}
+# make a plot of the model
+USCAN%>%ggplot(aes(y=fossil_fuel_consumption, x=gdp))+geom_jitter()+facet_wrap('country')+geom_smooth(method='lm')
+```
+I don't see an interaction since the slopes look similar. Moreso that the has a higher gdp in general (and more fuel consumption due to that)
+
+4. Check the assumptions of the model you just made. Are they met?
+```{r}
+#non-collinerarity
+vif(mdl2, type='predictor')
+```
+Country and gdp are not collinear
+
+```{r}
+# normality of residuals
+qqnorm(residuals(mdl2))
+qqline(residuals(mdl2))
+```
+The residuals do not look normal. I'm guessing fossil fuel consumption is skewed.
+
+5. Using the data frame you created in question 3, calculate the effect size and confidence interval of the effect of country (US vs. Canada) on fossil fuel consumption. State what these values tell you about this effect.
+```{r}
+# get the effect size and the confidence interval
+cohen.d(fossil_fuel_consumption~country, data=USCAN)
+```
+The effect size is -10.29585 which tells me that there is a large difference in fossil fuel consumption between the US and Canada.
+
+The confidence interval is wide (-11.74 to -8.86) which tells me that there is a lot of variance in the data.
+
+6. Use the data frame you created in question 3, calculate Pearson's r for the relationship of gdp and fossil fuel consumption. State what this value tells you.
+```{r}
+# calculate Pearson's r
+cor(USCAN$gdp, USCAN$fossil_fuel_consumption, method = 'pearson')
+```
+The r is 0.9 which is a very strong positive relationship. As gdp increases, fossil fuel consumption also increases.
+
+
+Challenge question (required for graduate students; encouraged for undergraduates):
+
+Create a new dataframe that includes observations from the following countries: Finland, Sweden, Norway, Denmark, Iceland, Canada, Mexico, and the United States. Then, add a column called Region that indicates "Scandinavia" for observations from Finland, Sweden, Norway, Denmark, and Iceland, and that indicates "North America" for Canada, United States, and Mexico.
+```{r}
+countries <- c('Finland', 'Sweden', 'Norway', 'Denmark', 'Iceland', 'Canada', 'Mexico', 'United States')
+S <- countries[1:5]
+NoA <- countries[6:8]
+
+region_df<-energy%>%filter(country %in% countries)%>% # filter by countries
+  mutate(Region = case_match(country, S ~ 'Scandinavia', NoA ~ 'North America')) #make a column called Region that indicates Scandinavia for certain countries and North America for others.
+```
+
+Now, use this dataframe to create a model of biofuel consumption as predicted by Region and by population, including the interaction. Transform and/or adjusting coding strategies as appropriate, explaining why you made those decisions. Interpret the coefficients of this model, being specific about the units they reflect.
+
+```{r}
+region_df<-region_df%>%filter(population!='NA', biofuel_consumption!='NA')%>% #filter out NAs
+  mutate(pop=scale(population, scale=TRUE)) #standardize the continuous predictor
+
+mdl3<-lm(biofuel_consumption~Region*pop, data=region_df)
+```
+I standardized population because a slope for every population increase of 1 would be very insignificant. It also makes more sense for the population intercept to be the mean rather than at 0. I dummy coded Region because I find this coding scheme easier to interpret when there are just 2 levels.
+
+```{r}
+summary(mdl3)
+```
+R squared is pretty good. The variables seem correlated.
+
+The intercept tells me that the biofuel consumption of a North American country with an average population is 11.127.
+
+The Scandinavia slope tells me that a Scandinavian country with an average population consumes 67.589 more units of biofuel than a North American country with an average population.
+
+The population slope tells me that for a North American country, every standard deviation increase in population leads to 86.064 unit increase in biofuel consumption.
+
+The Scandinavia:pop slope tells me that the increase in biofuel consumption due to population is 28.179 units higher in Scandinavia than the United States.
+
+Then, create a visualization of these data and clearly label the axes, including units where appropriate.
+```{r}
+#jitter plot
+region_df%>%ggplot(aes(y=biofuel_consumption, x=pop))+geom_jitter()+facet_wrap('Region')+geom_smooth(method='lm')+
+  xlab('Population (sds)')+ylab('Biofuel Consumption')+ #set axis labels
+  ylim(0,NA) #make the graph start at 0
+```
+This makes it seem like each country has a unique rate of biofuel consumption based on population, and that scandinavia has a smaller population in general. I can't tell if there is really an interaction or not. Omitting the United States might yield a clearer graph.
