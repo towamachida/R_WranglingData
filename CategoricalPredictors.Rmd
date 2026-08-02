@@ -1,0 +1,204 @@
+---
+title: "Synthesis Assignment 3"
+author: "Towa Machida"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Synthesis Assignment 3 (fixes marked with ##)
+
+For this assignment, you will want to attach the tidyverse and car libraries. You'll also want to load in the data set called energy, which you can find on Blackboard.
+```{r}
+library(tidyverse) #load tidy
+library(car) #load car
+E <- read.csv('energy.csv') #E==mc^2
+```
+
+The energy data set contains information on energy sources and use in different countries during different years. Don't forget to check for issues like missing observations as you work through this assessment.
+
+Remember to comment every line of your code. You should write your own code; do not copy anyone else's and do not use ChatGPT. Place the answers to the questions outside of the code blocks.
+
+1. We would like to look at how both a country's population and its gdp (gross domestic production, which is a measure of economic health) affect a country's fossil fuel consumption. Create three models to examine this, two single-predictor models and a multiple regression model. Look at the results of each of these models and explain what they each tell you. Remember to consider R-squared for each one and that mean-centering predictors can make interpreting multiple regressions easier.
+
+First clean up the data and center some variables
+```{r}
+E<-E%>%mutate(ffc=fossil_fuel_consumption)%>% #change the name of the fuel consumption variable to make it easier to type
+  filter(ffc!='NA')
+
+E2<-E%>% #make new df
+  filter(population!='NA' , gdp!='NA')%>% #filter out the NAs in pop & gdp
+  mutate(population_c=population-mean(population), gdp_c=gdp-mean(gdp)) #center population since I don't think there are countries with pop of 0 and center gdp since I'd feel bad if a country had a gdp of 0
+
+#the 2 predictors seem to have NAs in different places so I will make 2 new dataframes with just gdp or pop filtered (for statistical power(?))
+fltr_pop<-E%>% #create new df
+  filter(population!='NA')%>% #filter out the NAs in pop
+  mutate(population_c=population-mean(population)) #center pop
+
+fltr_gdp<-E%>% #create new df
+  filter(gdp!='NA')%>% #filter gdp
+  mutate(gdp_c=gdp-mean(gdp)) #center gdp
+```
+```{r}
+pop_mdl<-lm(ffc~population_c, data=fltr_pop) #model w/ pop as predictor
+gdp_mdl<-lm(ffc~gdp_c, data=fltr_gdp) #model w/ gdp as predictor
+multi_mdl<-lm(ffc~population_c+gdp_c, data=E2) #multiple regression model w/ pop and gdp
+```
+
+```{r}
+summary(pop_mdl) #show summary of ffc~population
+```
+The population is a decently good predictor of fossil fuel consumption in a country with an r sq of .346.
+The intercept tells me that a country with an average pop size consumes about 1126 units of fossil fuel.
+The slope tells me that greater the population, the country uses slightly more fossil fuel.
+
+```{r}
+summary(gdp_mdl) #show summary of ffc~gdp
+```
+GDP is a VERY good predictor of fossil fuel consumption in a country with an R^2 of .8852
+The intercept tells me that a country with an average gdp typically consumes 1100 units of fossil fuel
+The slope tells me that higher gdp leads to marginally more fossil fuel consumption
+(I wish I knew what these units were in but I don't want to bother log-ing the variables)
+
+```{r}
+summary(multi_mdl) #show summary of the multiple reg mdl
+```
+The relationship looks very strong with an R^2 of .8856
+The slope for population tells me that with gdp held constant, the fossil fuel consumption increases as population does, and vice versa.
+##The intercept tells me that for a country with average population and gdp, their fossil fuel consumption is 1,100.
+
+2. Check the assumptions of each of the models you just created, including normality of residuals and collinearity of predictors. Explain how those assumptions are and are not met and what that means for your models.
+```{r}
+#check for collinearity
+vif(multi_mdl)
+```
+The vif is around 1~2 so the assumption of non-colliniarity is met, which means that population and gdp are not linearly dependent. I had expected some collinearity because countries with higher gdp tend to have bigger population too
+
+```{r}
+#check the normality of residuals
+qqnorm(residuals(multi_mdl)) #for the multiple regression model
+qqline(residuals(multi_mdl)) #add line
+
+qqnorm(residuals(pop_mdl)) #for the population model
+qqline(residuals(pop_mdl)) #add line
+
+qqnorm(residuals(gdp_mdl)) #for the gdp model
+qqline(residuals(gdp_mdl)) #add line
+```
+The qq plots all stray from normal distribution so the assumption of normality of residuals is not met.
+
+3. Create a new data frame that includes only those observations from the United States and Canada. Use this data frame to create a graph of wind energy consumption in these two countries. Then, build a model of this relationship, with country as the predictor variable. State the coding scheme you use for the predictor and state what the model tells you. Check the assumptions of the model. Are they met?
+```{r}
+USCAN<-E%>%filter(country%in%c('United States','Canada'))%>% #make a new dataset only including data from the US or Canada
+  filter(wind_consumption!='NA') #filter out NAs
+```
+```{r}
+USCAN%>%ggplot(aes(y=wind_consumption, x=country))+geom_boxplot() #make a boxplot of wind consumption in US and Canada
+USCAN%>%ggplot(aes(x=wind_consumption, fill=country))+geom_density() #make a kernel density plot too
+```
+```{r}
+#filtering out the big numbers to get a better look at the graphs
+mn<-mean(USCAN$wind_consumption) #set the mean wind_consumption
+stdev<-sd(USCAN$wind_consumption) #set the sd of wind_consumption
+USCAN2<-filter(USCAN, wind_consumption<mn+(stdev*3) , wind_consumption>mn-(stdev*3)) #filter out anything above or below 3 sds
+USCAN2%>%ggplot(aes(y=wind_consumption, x=country))+geom_boxplot() #make a boxplot of wind consumption in US and Canada
+USCAN2%>%ggplot(aes(x=wind_consumption, fill=country))+geom_density() #make a kernel density plot too
+```
+
+
+```{r}
+wind_mdl<-lm(wind_consumption~country, data=USCAN) #make a model with country as the treatment coded predictor
+summary(wind_mdl)
+```
+The intercept tells me that the average wind energy consumption in Canada is 14.14. The slope tells me that the US's average wind energy consumption is higher than Canada's mean by 126.53. Country is not a very strong predictor of wind consumption (R^2 = .1052)
+```{r}
+qqnorm(residuals(wind_mdl)) #make qqplot
+qqline(residuals(wind_mdl)) #add line
+```
+The qqplot looks wayy off which tells me that the residuals are not normal. The variables show skew
+```{r}
+hist(USCAN$wind_consumption) #check his of wind consumption
+```
+The variable has a very strong skew which explains the bad qqplot
+
+4. Now create another new data frame that includes only those observations from France, Italy, and Spain. Use this data frame to create a graph of biofuel consumption this these three countries. Then, build a model of this relationship, with country as the predictor variable. State the coding scheme you use for the predictor and explain what the model tells you. Check the assumptions of your model. Are they met?
+```{r}
+FIS<-E%>%filter(country%in%c('France', 'Italy', 'Spain'))%>% #filter out countries that aren't France Italy or Spain
+  filter(biofuel_consumption!='NA')%>% #please.. no more NAs...
+  mutate(country=factor(country), country=relevel(country, ref='Italy')) #make country into a factor and force Italy to be ref level
+
+contrasts(FIS$country) #check levels. This is treatment coded because sum coding made no sense
+```
+
+```{r}
+FIS%>%ggplot(aes(y=biofuel_consumption, x=country))+geom_boxplot() #make a boxplot of the relationship
+```
+```{r}
+last_mdl<-lm(biofuel_consumption~country, data=FIS) #make model
+summary(last_mdl)
+```
+The relationship doesn't seem too strong.
+The intercept tells me that the mean biofuel consumption in Italy is 9.516, and the difference in mean between Italy and France is 6.
+Spain has 1.5ish units less mean biofuel consumption than Italy because it is 2 away and the slope is -3.116.
+
+##I think when I initially sum coded the variables I got these slopes and forgot to run the model with the dummy coded variables, but I dont know why I interpreted the slope for Spain as such
+##The intercept tells me that the mean biofuel consumption in Italy is 6.3994.
+##The slopes tell me that France has 9.1173 more biofuel consumption than Italy and Spain has 0.2314 more biofuel consumption than Italy
+
+
+Challenge question (required for graduate students; encouraged for undergraduates):
+Consider all of the variables that you used in the models in Question 1. Look at histograms of these variables and examine whether they are normally distributed.
+```{r}
+#make histograms of all the variables
+hist(E2$ffc)
+hist(E2$population_c)
+hist(E2$gdp_c)
+```
+
+If they are not, perform a relevant statistical transformation (or transformations) and re-fit the models. Be sure to examine whether these transformations do what you want them to!
+```{r}
+E2<-mutate(E2, ffc_t=log10(ffc),population_t=log10(population)-mean(log10(population)), gdp_t=log10(gdp)-mean(log10(gdp))) #log all variables and center the predictors. Assign them to new transformed variables
+
+#do the same for the datasets with just population or gdp filtered
+fltr_pop<-mutate(fltr_pop, ffc_t=log10(ffc), population_t=log10(population)-mean(log10(population)))
+
+fltr_gdp<-mutate(fltr_gdp, ffc_t=log10(ffc), gdp_t=log10(gdp)-mean(log10(gdp)))
+
+```
+```{r}
+#check the histograms to see the transformations
+hist(E2$ffc_t)
+hist(fltr_pop$population_t)
+hist(fltr_gdp$gdp_t)
+```
+They look WAY better and easier to interpret
+
+```{r}
+pop_mdl2<-lm(ffc_t~population_t, data=fltr_pop) #model w/ pop as predictor
+gdp_mdl2<-lm(ffc_t~gdp_t, data=fltr_gdp) #model w/ gdp as predictor
+multi_mdl2<-lm(ffc_t~population_t+gdp_t, data=E2) #multiple regression model w/ pop and gdp
+```
+```{r}
+#look at the models
+summary(pop_mdl2)
+summary(gdp_mdl2)
+summary(multi_mdl2)
+```
+
+Check the model assumptions and explain whether the transformations have improved the appropriateness of the model to your data. How does this change your interpretation of the relationships among these variables?
+```{r}
+#kew kew plots
+qqnorm(residuals(pop_mdl2))
+qqline(residuals(pop_mdl2))
+qqnorm(residuals(gdp_mdl2))
+qqline(residuals(gdp_mdl2))
+qqnorm(residuals(multi_mdl2))
+qqline(residuals(multi_mdl2))
+```
+The qq plots all improved significantly (the residuals are closer to normal), which tells me that these variables and their relationships are able to be interpreted using a general linear model.
+
+##All variables are now measured in base 10s. The intercept and the slope with population as the predictor tells me that for an average sized population, their fossil fuel consumption is 10^2.49, and for every 1% increase in population, their fossil fuel consumption increases by 0.70%.
+##The intercept and the slope with gdp as the predictor tells me that for a country with average GDP, their fossil fuel consumption is 10^2.48, and for every 1% increase in gdp, their fossil fuel consumption increases by 0.93%.
+##The intercept for the multiple regression tells me that for a country with average population and gdp, their fossil fuel consumption is 10^2.48. For a country with average gdp, their fossil fuel consumption decreases marginally as population decreases, and for a country with average population, their fossil fuel consumption increases by 1.02% for every 1% increase in gdp.
