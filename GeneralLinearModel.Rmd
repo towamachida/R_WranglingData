@@ -1,0 +1,81 @@
+---
+title: "Synthesis Assignment 2"
+author: "Towa Machida"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Synthesis Assignment 2
+
+For this assignment, you will want to attach the tidyverse and broom libraries. You'll also want to load in the data set called summer_movies, which you can find on Blackboard.
+```{r}
+library(broom) #get the broom
+library(tidyverse) #tidy up
+summer<-read.csv('summer_movies.csv') #load in the data set
+```
+
+The summer movies data set contains information from imdb about movies, TV movies, and direct-to-video movies (see the title_type column) that have the word "summer" in their titles. Please use these data to answer the following questions and don't forget to comment your code. You should write your own code; do not copy anyone else's and do not use ChatGPT.
+
+1. Compute the average rating based on title type. Which type of title has the highest average rating.
+```{r}
+summer%>% #start pipeline
+  group_by(title_type)%>% #group dataset based on the title type
+  summarize(mean(average_rating)) #get the average of each title type
+```
+ 
+ No way tvMovie is rated the highest. Who's watching these lifetime movies
+
+
+2. Create a linear model of average rating based on runtime. Look at the coefficients of this model. How would you describe the relationship between runtime and average rating?
+```{r}
+mdl<-lm(average_rating~runtime_minutes, data=summer) #create a linear model with runtime as predictor and rating as outcome
+summary(mdl) #take a peek at what the model is all about
+tidy(mdl) #get a clean summary too
+```
+
+The runtime does not seem like a very strong predictor of average rating
+
+
+3. Create a graph of this relationship and include a best-fit line.
+```{r}
+summer%>%
+  ggplot(aes(y=average_rating, x=runtime_minutes))+geom_jitter()+ #make a jitter plot of the relationship
+  geom_smooth(method='lm') #include a best-fit line
+```
+
+4. Create a graph showing the relationship between runtime and average rating with different panels for each title type. Do you see differences in that relationship in the different panels?
+```{r}
+summer%>%
+  ggplot(aes(y=average_rating, x=runtime_minutes, col=title_type))+geom_jitter()+ #make a jitter plot of the relationship
+  geom_smooth(method='lm')+ #include a best-fit line
+  facet_wrap(~title_type) #make panels based on title type
+```
+Movies tend to be higher rated the longer it runs, while tv movies are generally preferred to be shorter (because they suck), and there just aren't that many direct to video movies to show much of a relationship (and those also suck).
+
+5. Think about the predictor variable in this analysis. Does it make sense to you to use in its base form or do you think it would be easier to interpret the data if you transformed that variable in some way? Explain your answer. If you think a transformation makes sense, perform that transformation, create a new model, and say what the intercept and slope of that model tell you.
+
+The data would be easier to interpret if I transformed the runtime variable because the variance in the data (the grey area) changes drastically based on runtime, which violates the homoscedasticity assumption. I can make a non-linear transformation on the predictor to reduce the homoscedasticity. I should also center it because no movie is 0 minutes long.
+```{r}
+summer<-summer%>%mutate(runtime_log=log10(runtime_minutes))%>% #create a new column with the log of runtime
+  mutate(run_c=runtime_log-mean(runtime_log)) #create a new column with centered run time
+log_mdl<-lm(average_rating~run_c, data=summer)
+tidy(log_mdl)
+summary(log_mdl)
+summer%>%
+  ggplot(aes(y=average_rating, x=run_c))+geom_jitter()+ #make a jitter plot of the relationship
+  geom_smooth(method='lm') #include a best-fit line
+```
+The intercept tells me that average-length movies tend to be rated 6.23, and the slope tells me that longer movied tend to be very slightly lower rated than shorter movies. The relationship still seems very weak.
+
+
+Challenge question (required for graduate students; encouraged for undergraduates):
+Use the model you created in question 2 to predict the average rating for something with a runtime of 131 minutes. Then predict the average rating for something with a runtime of 56 minutes.
+Think about the graph you created in question 4. Does it make sense to predict average rating using runtime without taking title type into consideration? Explain your answer.
+```{r}
+coef(mdl)['(Intercept)']+coef(mdl)['runtime_minutes']*131
+coef(mdl)['(Intercept)']+coef(mdl)['runtime_minutes']*56
+```
+It does not make sense to predict average rating using runtime without taking title type into consideration because there are significant differences in the slope of the relationship based on title type.
